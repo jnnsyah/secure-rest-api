@@ -1,0 +1,32 @@
+# Environment variables & secrets
+.env
+*.env
+!.env.example
+
+# Database files
+*.db
+*.db-wal
+*.db-shm
+api/data/*.db*
+!api/data/.gitkeep
+
+# TLS / Certificates
+nginx/certs/*.key
+nginx/certs/*.crt
+nginx/certs/*.csr
+*.key
+*.crt
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
