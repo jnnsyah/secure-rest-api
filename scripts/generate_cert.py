@@ -17,13 +17,14 @@ from pathlib import Path
 
 def generate_with_openssl(ip_address: str, key_path: Path, crt_path: Path) -> bool:
     import subprocess
+    san_ext = f"subjectAltName=IP:{ip_address},IP:127.0.0.1" if ip_address != "127.0.0.1" else "subjectAltName=IP:127.0.0.1"
     cmd = [
         "openssl", "req", "-x509", "-nodes", "-days", "365",
         "-newkey", "rsa:2048",
         "-keyout", str(key_path),
         "-out", str(crt_path),
         "-subj", "/CN=secure-api",
-        "-addext", f"subjectAltName=IP:{ip_address}"
+        "-addext", san_ext
     ]
     try:
         subprocess.run(cmd, check=True)
@@ -50,9 +51,12 @@ def generate_with_cryptography(ip_address: str, key_path: Path, crt_path: Path):
         x509.NameAttribute(NameOID.COMMON_NAME, "secure-api"),
     ])
 
-    # 3. IP SAN
-    san_ip = ipaddress.ip_address(ip_address)
-    alt_name = x509.SubjectAlternativeName([x509.IPAddress(san_ip)])
+    # 3. IP SAN (include both target IP and 127.0.0.1)
+    ip_list = [ipaddress.ip_address(ip_address)]
+    if ip_address != "127.0.0.1":
+        ip_list.append(ipaddress.ip_address("127.0.0.1"))
+
+    alt_name = x509.SubjectAlternativeName([x509.IPAddress(ip) for ip in ip_list])
 
     now = datetime.datetime.now(datetime.timezone.utc)
     cert = (

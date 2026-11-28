@@ -19,11 +19,11 @@ KEY_FILE="$CERTS_DIR/server.key"
 CRT_FILE="$CERTS_DIR/server.crt"
 
 echo "Generating RSA 2048-bit Private Key and Self-Signed Certificate..."
-echo "Target IP SAN: $IP_ADDR"
+echo "Target IP SAN: $IP_ADDR and 127.0.0.1"
 
 openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
   -keyout "$KEY_FILE" -out "$CRT_FILE" \
-  -subj "/CN=secure-api" -addext "subjectAltName=IP:$IP_ADDR"
+  -subj "/CN=secure-api" -addext "subjectAltName=IP:$IP_ADDR,IP:127.0.0.1"
 
 chmod 600 "$KEY_FILE"
 chmod 644 "$CRT_FILE"
