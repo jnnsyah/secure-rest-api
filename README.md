@@ -7,23 +7,23 @@ Repositori ini berisi implementasi lengkap sistem **Secure RESTful API** untuk l
 ## 1. Arsitektur & Topologi
 
 ```
-[Client / VM 2]
-       │
-       ▼ (HTTPS :443 - TLS 1.2/1.3 Self-Signed SAN IP)
+   [Client]
+       │  (HTTPS :443 - TLS 1.2/1.3 Self-Signed SAN IP)
+       ▼ 
 [Nginx Reverse Proxy Container]
   - server_tokens off
   - X-Real-IP & X-Forwarded-For overwrite
   - Security Headers (nosniff, DENY, no-store)
-       │
-       ▼ (HTTP Internal :5000 - Docker Bridge Network)
+       │  (HTTP Internal :5000 - Docker Bridge Network)
+       ▼ 
 [Flask + Gunicorn Container]
   - User non-root (UID 1001)
   - Gunicorn (1 worker)
   - Werkzeug ProxyFix(x_for=1)
   - PyJWT (HS256 enforced)
   - In-memory Rate Limiting (5 login/min, 30 general/min)
-       │
-       ▼ (Parameterized Queries, PRAGMA WAL & Foreign Keys)
+       │  (Parameterized Queries, PRAGMA WAL & Foreign Keys)
+       ▼ 
 [SQLite Database - Bind Mount ./api/data/app.db]
 ```
 
@@ -51,7 +51,7 @@ secure-api/
 │   ├── database.py           # Koneksi SQLite, PRAGMA WAL, schema, & user seeder
 │   ├── auth.py               # JWT helper (HS256), decorator @token_required & @role_required
 │   ├── limiter.py            # Thread-safe in-memory sliding window rate limiter
-│   ├── validators.py         # Validasi ketat payload (NIM regex, schema, anti mass-assignment)
+│   ├── validators.py         # Validasi payload (NIM regex, schema, anti mass-assignment)
 │   ├── routes.py             # Blueprint endpoint /api/login & CRUD /api/mahasiswa
 │   └── data/                 # Folder target bind mount file database SQLite
 ├── scripts/
@@ -80,7 +80,7 @@ secure-api/
 
 ## 4. Pipeline Urutan Evaluasi Request
 
-Untuk setiap request pada endpoint mahasiswa, aplikasi menjalankan urutan validasi ketat:
+Untuk setiap request pada endpoint mahasiswa, aplikasi menjalankan urutan validasi:
 1. **Autentikasi Token** $\rightarrow$ `401 Unauthorized` + Header `WWW-Authenticate: Bearer`
 2. **Hak Akses Role (RBAC)** $\rightarrow$ `403 Forbidden`
 3. **Content-Type** (`application/json` pada POST/PUT) $\rightarrow$ `415 Unsupported Media Type`
@@ -91,11 +91,11 @@ Untuk setiap request pada endpoint mahasiswa, aplikasi menjalankan urutan valida
 
 ---
 
-## 5. Panduan Instalasi & Deployment di VM 1 (AWS)
+## 5. Panduan Instalasi & Deployment
 
 ### Langkah 1: Klon Repositori & Persiapan File `.env`
 ```bash
-git clone <URL_REPO> secure-api
+git clone https://github.com/jnnsyah/secure-rest-api.git
 cd secure-api
 
 # Salin template env jika belum ada
@@ -105,15 +105,15 @@ cp .env.example .env
 nano .env
 ```
 
-### Langkah 2: Buat Sertifikat TLS Self-Signed dengan SAN IP VM 1
-Ganti `<IP_PUBLIC_VM_1>` dengan IP publik instance AWS Anda:
+### Langkah 2: Buat Sertifikat TLS Self-Signed dengan SAN IP VM
+Ganti `<IP_PUBLIC_VM>` dengan IP publik instance Anda:
 ```bash
 chmod +x scripts/generate_cert.sh
-./scripts/generate_cert.sh <IP_PUBLIC_VM_1>
+./scripts/generate_cert.sh <IP_PUBLIC_VM>
 ```
 *Atau menggunakan Python:*
 ```bash
-python scripts/generate_cert.py <IP_PUBLIC_VM_1>
+python scripts/generate_cert.py <IP_PUBLIC_VM>
 ```
 
 ### Langkah 3: Jalankan Docker Compose
@@ -138,22 +138,22 @@ docker logs secure_api_proxy
 docker exec secure_api_backend whoami
 # Output yang diharapkan: appuser
 
-# Verifikasi port 80 dan 5000 tertutup dari publik (coba dari VM 2 / Client)
-curl --connect-timeout 3 http://<IP_PUBLIC_VM_1>:80
+# Verifikasi port 80 dan 5000 tertutup dari publik (coba dari Client)
+curl --connect-timeout 3 http://<IP_PUBLIC_VM>:80
 # Output: Connection refused / timeout
 
-curl --connect-timeout 3 http://<IP_PUBLIC_VM_1>:5000
+curl --connect-timeout 3 http://<IP_PUBLIC_VM>:5000
 # Output: Connection refused / timeout
 ```
 
 ### 2. Uji Verifikasi Sertifikat TLS & Header Keamanan
 ```bash
 # Tanpa sertifikat CA (harus ditolak oleh client TLS)
-curl https://<IP_PUBLIC_VM_1>/api/mahasiswa
+curl https://<IP_PUBLIC_VM>/api/mahasiswa
 # Output: curl: (60) SSL certificate problem: self-signed certificate
 
 # Dengan menyertakan server.crt (berhasil)
-curl --cacert nginx/certs/server.crt -i https://<IP_PUBLIC_VM_1>/api/mahasiswa
+curl --cacert nginx/certs/server.crt -i https://<IP_PUBLIC_VM>/api/mahasiswa
 # Periksa header:
 # Server: nginx (tanpa nomor versi)
 # X-Content-Type-Options: nosniff
@@ -165,12 +165,12 @@ curl --cacert nginx/certs/server.crt -i https://<IP_PUBLIC_VM_1>/api/mahasiswa
 ### 3. Uji Autentikasi & Keamanan JWT
 ```bash
 # Login Admin Berhasil
-curl --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM_1>/api/login \
+curl --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM>/api/login \
   -H "Content-Type: application/json" \
   -d '{"username": "admin_stt", "password": "AdminSecurePass123!"}'
 
 # Login Gagal (Pesan seragam pencegah user enumeration)
-curl --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM_1>/api/login \
+curl --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM>/api/login \
   -H "Content-Type: application/json" \
   -d '{"username": "user_salah", "password": "password_salah"}'
 # Output: {"error":"Unauthorized","message":"Username atau password salah"} (HTTP 401)
@@ -186,16 +186,16 @@ sqlite3 api/data/app.db "SELECT id, username, password_hash, role FROM users;"
 ### 5. Uji Pembatasan RBAC
 ```bash
 # Login sebagai role 'user'
-USER_TOKEN=$(curl -s --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM_1>/api/login \
+USER_TOKEN=$(curl -s --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM>/api/login \
   -H "Content-Type: application/json" \
   -d '{"username": "mahasiswa_stt", "password": "UserSecurePass123!"}' | jq -r .access_token)
 
 # GET: Diizinkan (200 OK)
 curl --cacert nginx/certs/server.crt -H "Authorization: Bearer $USER_TOKEN" \
-  https://<IP_PUBLIC_VM_1>/api/mahasiswa
+  https://<IP_PUBLIC_VM>/api/mahasiswa
 
 # POST: Ditolak (403 Forbidden)
-curl --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM_1>/api/mahasiswa \
+curl --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM>/api/mahasiswa \
   -H "Authorization: Bearer $USER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"nim":"20241001","nama":"Budi","jurusan":"Informatika"}'
@@ -204,22 +204,22 @@ curl --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM_1>/api/mahasi
 
 ### 6. Uji Validasi Input & SQL Injection
 ```bash
-ADMIN_TOKEN=$(curl -s --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM_1>/api/login \
+ADMIN_TOKEN=$(curl -s --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM>/api/login \
   -H "Content-Type: application/json" \
   -d '{"username": "admin_stt", "password": "AdminSecurePass123!"}' | jq -r .access_token)
 
 # Coba Content-Type salah -> 415
-curl --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM_1>/api/mahasiswa \
+curl --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM>/api/mahasiswa \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: text/plain" -d "halo"
 
 # Coba injeksi field 'id' (anti mass-assignment) -> 400
-curl --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM_1>/api/mahasiswa \
+curl --cacert nginx/certs/server.crt -X POST https://<IP_PUBLIC_VM>/api/mahasiswa \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d '{"id": 99, "nim":"20241001","nama":"Budi","jurusan":"Informatika"}'
 
 # Coba SQL Injection pada URL ID -> 400
 curl --cacert nginx/certs/server.crt -H "Authorization: Bearer $ADMIN_TOKEN" \
-  "https://<IP_PUBLIC_VM_1>/api/mahasiswa/1'%20OR%201=1--"
+  "https://<IP_PUBLIC_VM>/api/mahasiswa/1'%20OR%201=1--"
 ```
 
 ### 7. Uji Persistensi Bind Mount SQLite
@@ -232,13 +232,13 @@ docker compose up -d
 
 # Periksa apakah data mahasiswa tetap ada
 curl --cacert nginx/certs/server.crt -H "Authorization: Bearer $ADMIN_TOKEN" \
-  https://<IP_PUBLIC_VM_1>/api/mahasiswa
+  https://<IP_PUBLIC_VM>/api/mahasiswa
 ```
 
 ### 8. Uji Rate Limiting & Anti-Spoofing
 ```bash
 # Jalankan client test otomatis:
-python scripts/test_live_server.py --host <IP_PUBLIC_VM_1> --cert nginx/certs/server.crt
+python scripts/test_live_server.py --host <IP_PUBLIC_VM> --cert nginx/certs/server.crt
 ```
 
 ---
